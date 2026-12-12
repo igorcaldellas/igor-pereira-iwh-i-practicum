@@ -1,0 +1,27 @@
+doctype html
+html(lang='en')
+  head
+    meta(charset='utf-8')
+    meta(name='viewport' content='width=device-width, initial-scale=1')
+    title= title
+    link(rel='stylesheet' href='/css/style.css')
+  body
+    main.form-page
+      a(href='/') Return to the homepage
+      p.eyebrow HubSpot Foundations Practicum
+      h1 Add an automation playbook
+      p This form creates a real record in the test account.
+      if error
+        p.error(role='alert')= error
+      form(method='post' action='/update-cobj')
+        input(type='hidden' name='_csrf' value=csrf)
+        label(for='name') Name
+        input#name(type='text' name='name' maxlength='120' required value=values.name)
+        label(for='purpose') Purpose
+        textarea#purpose(name='purpose' maxlength='1000' required rows='5')= values.purpose
+        label(for='status') Status
+        select#status(name='status' required)
+          option(value='') Select a status
+          each status in statuses
+            option(value=status selected=values.status===status)= status
+        button(type='submit') Create playbook

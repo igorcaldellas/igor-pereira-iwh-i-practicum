@@ -1,0 +1,32 @@
+doctype html
+html(lang='en')
+  head
+    meta(charset='utf-8')
+    meta(name='viewport' content='width=device-width, initial-scale=1')
+    title= title
+    link(rel='stylesheet' href='/css/style.css')
+  body
+    main
+      p.eyebrow HubSpot Foundations Practicum
+      h1 Automation Playbooks
+      p A catalog retrieved from the dedicated HubSpot test account.
+      a.button(href='/update-cobj') Add to this table
+      p #{records.length} playbook(s)
+      if records.length
+        .table-container
+          table
+            caption Playbooks stored in HubSpot
+            thead
+              tr
+                th(scope='col') Name
+                th(scope='col') Purpose
+                th(scope='col') Status
+            tbody
+              each record in records
+                tr
+                  td= record.properties.name || '—'
+                  td= record.properties.purpose || '—'
+                  td
+                    span.badge= record.properties.status || '—'
+      else
+        p No playbooks yet. Use the form to create the first one.
