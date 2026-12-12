@@ -1,71 +1,76 @@
+require('dotenv').config({ quiet: true });
 const express = require('express');
 const axios = require('axios');
-const app = express();
+const path = require('node:path');
+const crypto = require('node:crypto');
+const STATUSES = ['Draft', 'Ready', 'Retired'];
+const PROPERTIES = ['name', 'purpose', 'status'];
 
-app.set('view engine', 'pug');
-app.use(express.static(__dirname + '/public'));
-app.use(express.urlencoded({ extended: true }));
-app.use(express.json());
-
-// * Please DO NOT INCLUDE the private app access token in your repo. Don't do this practicum in your normal account.
-const PRIVATE_APP_ACCESS = '';
-
-// TODO: ROUTE 1 - Create a new app.get route for the homepage to call your custom object data. Pass this data along to the front-end and create a new pug template in the views folder.
-
-// * Code for Route 1 goes here
-
-// TODO: ROUTE 2 - Create a new app.get route for the form to create or update new custom object data. Send this data along in the next route.
-
-// * Code for Route 2 goes here
-
-// TODO: ROUTE 3 - Create a new app.post route for the custom objects form to create or update your custom object data. Once executed, redirect the user to the homepage.
-
-// * Code for Route 3 goes here
-
-/** 
-* * This is sample code to give you a reference for how you should structure your calls. 
-
-* * App.get sample
-app.get('/contacts', async (req, res) => {
-    const contacts = 'https://api.hubspot.com/crm/v3/objects/contacts';
-    const headers = {
-        Authorization: `Bearer ${PRIVATE_APP_ACCESS}`,
-        'Content-Type': 'application/json'
-    }
+function createApp({ client, objectType = process.env.HUBSPOT_OBJECT_TYPE } = {}) {
+  if (!objectType || !/^[a-zA-Z0-9_-]+$/.test(objectType)) throw new Error('Set HUBSPOT_OBJECT_TYPE to the test object ID.');
+  const api = client || axios.create({ baseURL: 'https://api.hubapi.com', timeout: 15000,
+    headers: { Authorization: `Bearer ${process.env.HUBSPOT_PRIVATE_APP_TOKEN}`, 'Content-Type': 'application/json' } });
+  const app = express();
+  const csrf = crypto.randomBytes(32).toString('hex');
+  app.disable('x-powered-by');
+  app.set('view engine', 'pug');
+  app.set('views', path.join(__dirname, 'views'));
+  app.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Content-Security-Policy', "default-src 'self'; style-src 'self'; form-action 'self'; frame-ancestors 'none'");
+    next();
+  });
+  app.use(express.static(path.join(__dirname, 'public')));
+  app.use(express.urlencoded({ extended: false, limit: '12kb' }));
+  const endpoint = `/crm/v3/objects/${objectType}`;
+  const form = (res, status, values = {}, error = '') => res.status(status).render('updates', {
+    title: 'Update Custom Object Form | Integrating With HubSpot I Practicum', statuses: STATUSES, csrf, values, error });
+  // Route 1: read the CRM records, including all required properties and pages.
+  app.get('/', async (req, res, next) => {
     try {
-        const resp = await axios.get(contacts, { headers });
-        const data = resp.data.results;
-        res.render('contacts', { title: 'Contacts | HubSpot APIs', data });      
-    } catch (error) {
-        console.error(error);
-    }
-});
-
-* * App.post sample
-app.post('/update', async (req, res) => {
-    const update = {
-        properties: {
-            "favorite_book": req.body.newVal
+      const records = [], seen = new Set();
+      let after;
+      do {
+        const response = await api.get(endpoint, { params: { limit: 100, properties: PROPERTIES.join(','), ...(after ? { after } : {}) } });
+        records.push(...response.data.results);
+        after = response.data.paging?.next?.after;
+        if (after !== undefined && after !== null) {
+          if (seen.has(String(after))) throw new Error('Repeated pagination cursor.');
+          seen.add(String(after));
         }
-    }
-
-    const email = req.query.email;
-    const updateContact = `https://api.hubapi.com/crm/v3/objects/contacts/${email}?idProperty=email`;
-    const headers = {
-        Authorization: `Bearer ${PRIVATE_APP_ACCESS}`,
-        'Content-Type': 'application/json'
-    };
-
-    try { 
-        await axios.patch(updateContact, update, { headers } );
-        res.redirect('back');
-    } catch(err) {
-        console.error(err);
-    }
-
-});
-*/
-
-
-// * Localhost
-app.listen(3000, () => console.log('Listening on http://localhost:3000'));
+      } while (after !== undefined && after !== null);
+      res.render('homepage', { title: 'Automation Playbooks | HubSpot Foundations', records });
+    } catch (error) { next(error); }
+  });
+  // Route 2: display the form without changing CRM data.
+  app.get('/update-cobj', (req, res) => form(res, 200));
+  // Route 3: create a real record and redirect to the refreshed list.
+  app.post('/update-cobj', async (req, res, next) => {
+    if (req.body._csrf !== csrf) return res.status(403).send('Invalid form token. Reload the form.');
+    const values = Object.fromEntries(PROPERTIES.map(key => [key, typeof req.body[key] === 'string' ? req.body[key].trim() : '']));
+    if (!values.name || values.name.length > 120 || !values.purpose || values.purpose.length > 1000 || !STATUSES.includes(values.status))
+      return form(res, 400, values, 'Enter a name (1–120 characters), a purpose (1–1000 characters), and a valid status.');
+    try {
+      await api.post(endpoint, { properties: values });
+      res.redirect(303, '/');
+    } catch (error) { next(error); }
+  });
+  app.use((error, req, res, next) => {
+    // Do not log Axios config, credentials or authorization headers.
+    const status = error.response?.status;
+    const message = status === 401 ? 'HubSpot rejected the token. Check local credentials.'
+      : status === 403 ? 'HubSpot denied this operation. Check app scopes.'
+      : status === 429 ? 'HubSpot rate limit reached. Wait before retrying.'
+      : 'Unable to complete the HubSpot request. Please try again later.';
+    console.error('HubSpot operation failed', { status: status || 'network', method: req.method });
+    res.status(502).render('error', { title: 'HubSpot request failed', message });
+  });
+  return app;
+}
+if (require.main === module) {
+  if (!process.env.HUBSPOT_PRIVATE_APP_TOKEN) throw new Error('Set HUBSPOT_PRIVATE_APP_TOKEN in your ignored .env.');
+  const port = Number(process.env.PORT || 3000);
+  createApp().listen(port, '127.0.0.1', () => console.log(`Practicum running at http://localhost:${port}`));
+}
+module.exports = { createApp };
