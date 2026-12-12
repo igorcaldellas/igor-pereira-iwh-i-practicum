@@ -4,13 +4,14 @@ A Node.js application built from the official HubSpot Academy practicum fork. It
 
 ## Status
 
-Application implemented and local HTTP tests passing. Live HubSpot provisioning and end-to-end verification are pending authorization of the scoped private app. This repository has not yet been submitted to Academy.
+Application implemented. Three local HTTP tests pass, and the live HubSpot round trip was verified on December 12, 2026: read three seeded records, submit the creation form, redirect home and read four records. See VERIFICATION.md.
 
 ## Test environments
 
 - Developer account: **52450589**, Igor - HubSpot Practicum Development.
 - Developer test account: **52450590**, Igor - Foundations Practicum Test.
-- Custom object list: pending creation; the exact list URL will be inserted after live provisioning. Do not submit this repository until this step is complete.
+- Custom object list: [https://app.hubspot.com/contacts/52450590/objects/2-74741085/views/all/list](https://app.hubspot.com/contacts/52450590/objects/2-74741085/views/all/list) (requires appropriate HubSpot account access).
+- Custom object ID: **2-74741085**.
 
 ## Data model
 
@@ -58,7 +59,7 @@ The last pair is included to match the practicum requirements. The running catal
 
 Run `npm test` (or `pnpm test`). Tests make HTTP requests to the real Express app using an injected mock API client. They cover pagination, table rendering, escaped values, invalid/forged form submissions, record creation with only allowed fields, redirect behavior, and upstream permission errors. These tests are not presented as live HubSpot verification.
 
-For live verification: open the homepage, create a uniquely named playbook through the form, confirm it appears in the table, and verify the record in the test account list. Record the results in VERIFICATION.md after execution.
+For live verification: open the homepage, create a uniquely named playbook through the form, confirm it appears in the table, and verify the record in the test account list. The observed live results are recorded in VERIFICATION.md.
 
 ## Provenance
 
